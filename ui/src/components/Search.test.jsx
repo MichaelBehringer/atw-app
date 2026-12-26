@@ -4,12 +4,19 @@ import userEvent from '@testing-library/user-event'
 import { HashRouter } from 'react-router'
 import AppProviders from '../AppProviders'
 
-const USERS = [{ persNo: 7, firstname: 'Max', lastname: 'Muster', cityNo: 1 }]
+const USERS = [
+  { persNo: 7, firstname: 'Max', lastname: 'Muster', functionNo: 2, cityNo: 1 },
+  { persNo: 8, firstname: 'Erika', lastname: 'Beispiel', functionNo: 1, cityNo: 1 },
+  { persNo: 21, firstname: 'FF', lastname: 'Amerbach', functionNo: 3, cityNo: 2 },
+]
+// Dieselbe Nummer wie ein Gerätewart - die Auswahl darf das nicht verwechseln.
+const CITIES = [{ cityNo: 8, name: 'Gosheim' }]
 
 // So liefert /search einen Treffer - beachte die verschriebenen Geraete-Felder.
 const TREFFER = {
   key: 501,
   city: 'Amerbach',
+  person: 'Max Muster',
   dateWork: '20.08.2026',
   timeWork: 1.5,
   flaschenFuellen: 3,
@@ -28,7 +35,7 @@ const deleteAuth = vi.fn()
 
 vi.mock('../helper/RequestHelper', () => ({
   doGetRequestAuth: (path) =>
-    path === 'pers' ? Promise.resolve({ data: USERS }) : Promise.resolve({ data: [] }),
+    Promise.resolve({ data: { pers: USERS, cities: CITIES }[path] ?? [] }),
   doPostRequestAuth: (path, params, token) => postAuth(path, params, token),
   doDeleteRequestAuth: (path, params, token) => deleteAuth(path, params, token),
   doPutRequestAuth: () => Promise.resolve({ status: 200, data: {} }),
@@ -77,6 +84,24 @@ describe('Search', () => {
     expect(screen.getByText('2× Geräte prüfen')).toBeInTheDocument()
     // Nullwerte tauchen nicht auf.
     expect(screen.queryByText(/Flaschen TÜV/)).not.toBeInTheDocument()
+  })
+
+  it('sucht nach Gerätewart oder Feuerwehr', async () => {
+    const user = userEvent.setup()
+    renderSearch()
+    await screen.findByText('Amerbach')
+    expect(postAuth).toHaveBeenLastCalledWith('search', { persNo: 7 }, 't')
+
+    const auswahl = screen.getByRole('combobox')
+    await user.click(auswahl)
+    // Der Zugang einer Feuerwehr ist kein Gerätewart.
+    expect(screen.queryByTitle('FF Amerbach')).not.toBeInTheDocument()
+    await user.click(await screen.findByTitle('Gosheim'))
+    expect(postAuth).toHaveBeenLastCalledWith('search', { cityNo: 8 }, 't')
+
+    await user.click(await screen.findByRole('combobox'))
+    await user.click(await screen.findByTitle('Erika Beispiel'))
+    expect(postAuth).toHaveBeenLastCalledWith('search', { persNo: 8 }, 't')
   })
 
   it('übersetzt die Feldnamen beim Speichern korrekt', async () => {

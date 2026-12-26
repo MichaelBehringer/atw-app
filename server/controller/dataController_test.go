@@ -83,3 +83,32 @@ func TestUpdateEntrySetztGeraetePruefenRichtig(t *testing.T) {
 	}
 	pruefeErwartungen(t, mock)
 }
+
+func TestGetSearchResultNachPersonOderFeuerwehr(t *testing.T) {
+	faelle := []struct {
+		name   string
+		param  SearchParam
+		filter string
+		wert   int
+	}{
+		{"Geraetewart", SearchParam{PersNo: 7}, "where d.PERS_NO = ?", 7},
+		{"Feuerwehr", SearchParam{CityNo: 4}, "where d.CITY_NO = ?", 4},
+	}
+	for _, fall := range faelle {
+		t.Run(fall.name, func(t *testing.T) {
+			mock := mitMockDB(t)
+			mock.ExpectQuery(regexp.QuoteMeta(fall.filter)).WithArgs(fall.wert).WillReturnRows(
+				sqlmock.NewRows([]string{"1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14"}).
+					AddRow(501, "Gosheim", "Max Muster", "20.08.2026", 1.5, 1, 2, 3, 4, 5, 6, 7, 8, "ok"))
+
+			treffer := GetSearchResult(fall.param)
+			if len(treffer) != 1 {
+				t.Fatalf("erwartet 1 Treffer, bekommen %d", len(treffer))
+			}
+			if treffer[0].City != "Gosheim" || treffer[0].Person != "Max Muster" || treffer[0].GeraeteReinigen != 8 || treffer[0].Bemerkung != "ok" {
+				t.Errorf("Spalten falsch zugeordnet: %+v", treffer[0])
+			}
+			pruefeErwartungen(t, mock)
+		})
+	}
+}

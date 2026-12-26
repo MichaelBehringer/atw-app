@@ -4,7 +4,7 @@ import { Button, Card, Drawer, Empty, Form, Input, InputNumber, Popconfirm, Sele
 import { myToastError, myToastSuccess } from "../helper/ToastHelper";
 import { doDeleteRequestAuth, doGetRequestAuth, doPostRequestAuth } from "../helper/RequestHelper";
 import { WORK_TYPES, summarizeSearchRow } from "../helper/auftrag";
-import { getUserToID, isAdmin } from "../helper/helpFunctions";
+import { getUserToID, isAdmin, isExternal } from "../helper/helpFunctions";
 import useCloseOnBack from "../hooks/useCloseOnBack";
 import useIsMobile from "../hooks/useIsMobile";
 
@@ -25,11 +25,22 @@ function Arbeitsarten({ row, color }) {
   );
 }
 
+// Gerätewarte und Feuerwehren stehen in derselben Auswahl. Ihre Nummern
+// überschneiden sich, deshalb steckt die Art mit im Auswahlwert.
+const personWert = (persNo) => `pers-${persNo}`;
+const feuerwehrWert = (cityNo) => `city-${cityNo}`;
+
+function suchParameter(auswahl) {
+  const [art, nummer] = auswahl.split('-');
+  return art === 'city' ? { cityNo: Number(nummer) } : { persNo: Number(nummer) };
+}
+
 function Search(props) {
   const [users, setUsers] = useState([]);
+  const [cities, setCities] = useState([]);
   const [dataSource, setDataSource] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [selectedUser, setSelectedUser] = useState();
+  const [auswahl, setAuswahl] = useState();
   const [entwurf, setEntwurf] = useState();
   const [saving, setSaving] = useState(false);
 
@@ -39,21 +50,34 @@ function Search(props) {
   const darfBearbeiten = isAdmin(props.loggedFunctionNo);
   useCloseOnBack(Boolean(entwurf), () => setEntwurf(undefined));
 
-  const userOptions = useMemo(
-    () => users.map((u) => ({ value: u.persNo, label: `${u.firstname} ${u.lastname}` })),
-    [users]
+  // Die Zugänge der Feuerwehren (Extern) sind keine Gerätewarte und haben nie
+  // eigene Buchungen. Gesucht wird stattdessen nach der Feuerwehr selbst.
+  const auswahlOptions = useMemo(
+    () => [
+      {
+        label: 'Gerätewarte',
+        options: users
+          .filter((u) => !isExternal(u.functionNo))
+          .map((u) => ({ value: personWert(u.persNo), label: `${u.firstname} ${u.lastname}` })),
+      },
+      {
+        label: 'Feuerwehren',
+        options: cities.map((c) => ({ value: feuerwehrWert(c.cityNo), label: c.name })),
+      },
+    ],
+    [users, cities]
   );
 
-  function doSearch(persNo) {
-    // Ohne Gerätewart gibt es nichts zu laden - aber das Skeleton muss weg,
+  function doSearch(neueAuswahl) {
+    // Ohne Auswahl gibt es nichts zu laden - aber das Skeleton muss weg,
     // sonst bleibt die Seite für immer im Ladezustand.
-    if (!persNo) {
+    if (!neueAuswahl) {
       setDataSource([]);
       setLoading(false);
       return Promise.resolve();
     }
     setLoading(true);
-    return doPostRequestAuth("search", { persNo }, props.token)
+    return doPostRequestAuth("search", suchParameter(neueAuswahl), props.token)
       .then((res) => setDataSource(res.data ?? []))
       .catch(() => myToastError("Einträge konnten nicht geladen werden."))
       .finally(() => setLoading(false));
@@ -66,6 +90,9 @@ function Search(props) {
         myToastError("Gerätewarte konnten nicht geladen werden.");
         setLoading(false);
       });
+    doGetRequestAuth("cities", props.token)
+      .then((res) => setCities(res.data ?? []))
+      .catch(() => myToastError("Feuerwehren konnten nicht geladen werden."));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -75,14 +102,15 @@ function Search(props) {
       return;
     }
     const me = getUserToID(props.loggedPersNo, users);
-    setSelectedUser(me?.persNo);
-    doSearch(me?.persNo);
+    const start = me ? personWert(me.persNo) : undefined;
+    setAuswahl(start);
+    doSearch(start);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [users]);
 
-  function handleUserChange(persNo) {
-    setSelectedUser(persNo);
-    doSearch(persNo);
+  function handleAuswahl(neueAuswahl) {
+    setAuswahl(neueAuswahl);
+    doSearch(neueAuswahl);
   }
 
   function handleSave() {
@@ -102,7 +130,7 @@ function Search(props) {
       .then(() => {
         myToastSuccess('Änderung gespeichert');
         setEntwurf(undefined);
-        return doSearch(selectedUser);
+        return doSearch(auswahl);
       })
       .catch(() => myToastError('Fehler beim Speichern'))
       .finally(() => setSaving(false));
@@ -114,7 +142,7 @@ function Search(props) {
       .then(() => {
         myToastSuccess('Eintrag gelöscht');
         setEntwurf(undefined);
-        return doSearch(selectedUser);
+        return doSearch(auswahl);
       })
       .catch(() => myToastError('Fehler beim Löschen'))
       .finally(() => setSaving(false));
@@ -122,6 +150,7 @@ function Search(props) {
 
   const columns = [
     { title: 'Feuerwehr', dataIndex: 'city', key: 'city' },
+    { title: 'Gerätewart', dataIndex: 'person', key: 'person' },
     { title: 'Datum', dataIndex: 'dateWork', key: 'dateWork', width: 120 },
     { title: 'Zeit (h)', dataIndex: 'timeWork', key: 'timeWork', width: 100 },
     {
@@ -146,16 +175,16 @@ function Search(props) {
 
   const filter = (
     <Form layout="vertical" style={{ marginBottom: isMobile ? 12 : 16 }}>
-      <Form.Item label="Atemschutzgerätewart" style={{ marginBottom: 0 }}>
+      <Form.Item label="Atemschutzgerätewart oder Feuerwehr" style={{ marginBottom: 0 }}>
         <Select
           showSearch
-          aria-label="Atemschutzgerätewart"
+          aria-label="Atemschutzgerätewart oder Feuerwehr"
           optionFilterProp="label"
           disabled={!darfBearbeiten}
-          value={selectedUser}
-          options={userOptions}
-          onChange={handleUserChange}
-          placeholder="Atemschutzgerätewart"
+          value={auswahl}
+          options={auswahlOptions}
+          onChange={handleAuswahl}
+          placeholder="Atemschutzgerätewart oder Feuerwehr"
         />
       </Form.Item>
     </Form>
@@ -178,7 +207,7 @@ function Search(props) {
               </span>
             </div>
             <div style={{ color: token.colorTextSecondary, marginTop: 2 }}>
-              #{row.key} · {row.timeWork} h
+              #{row.key} · {row.timeWork} h{row.person && ` · ${row.person}`}
             </div>
             <div style={{ marginTop: 10 }}>
               <Arbeitsarten row={row} color={token.colorTextSecondary} />

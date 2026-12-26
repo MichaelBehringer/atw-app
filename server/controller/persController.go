@@ -7,11 +7,11 @@ import (
 )
 
 func GetPersons() []Person {
-	results := ExecuteSQL("select PERS_NO, FIRSTNAME, LASTNAME, CITY_NO from pers where IS_ACTIVE=1 order by LASTNAME")
+	results := ExecuteSQL("select PERS_NO, FIRSTNAME, LASTNAME, FUNCTION_NO, CITY_NO from pers where IS_ACTIVE=1 order by LASTNAME")
 	persons := []Person{}
 	for results.Next() {
 		var pers Person
-		results.Scan(&pers.PersNo, &pers.Firstname, &pers.Lastname, &pers.CityNo)
+		results.Scan(&pers.PersNo, &pers.Firstname, &pers.Lastname, &pers.FunctionNo, &pers.CityNo)
 		persons = append(persons, pers)
 	}
 	return persons

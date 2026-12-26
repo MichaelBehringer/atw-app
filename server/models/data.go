@@ -1,7 +1,10 @@
 package models
 
+// SearchParam: gesucht wird entweder nach dem Geraetewart oder, wenn CityNo
+// gesetzt ist, nach der Feuerwehr.
 type SearchParam struct {
 	PersNo int `json:"persNo"`
+	CityNo int `json:"cityNo"`
 }
 
 type SearchParamExtra struct {
@@ -12,6 +15,7 @@ type SearchParamExtra struct {
 type SearchResult struct {
 	DataNo          int     `json:"key"`
 	City            string  `json:"city"`
+	Person          string  `json:"person"`
 	DateWork        string  `json:"dateWork"`
 	TimeWork        float32 `json:"timeWork"`
 	FlaschenFuellen int     `json:"flaschenFuellen"`
