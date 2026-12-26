@@ -108,3 +108,10 @@ a,
     background-image: url(/background_login.jpg);
   }
 }
+
+/* Upload-Knopf in der Verwaltung so breit wie die Knöpfe daneben. */
+.upload-block,
+.upload-block .ant-upload {
+  display: block;
+  width: 100%;
+}

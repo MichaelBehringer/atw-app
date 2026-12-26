@@ -19,6 +19,36 @@ func GetCities() []City {
 	return cities
 }
 
+// GetCityNosFuerAuswertung liefert alle aktiven Feuerwehren und dazu geloeschte,
+// die im gewaehlten Jahr noch abzurechnen sind. Vorher stand die Liste fest im
+// Code, eine neu angelegte Feuerwehr haette in der Auswertung gefehlt.
+func GetCityNosFuerAuswertung(year int) ([]int, error) {
+	rows, queryErr := db.Query(`SELECT
+	c.CITY_NO
+FROM
+	atemschutzpflegestelle_cities c
+WHERE
+	c.IS_ACTIVE = 1
+	or EXISTS (SELECT 1 FROM atemschutzpflegestelle_data d WHERE d.CITY_NO = c.CITY_NO and YEAR(d.DATE_WORK) = ? and d.state = 'saved')
+	or EXISTS (SELECT 1 FROM atemschutzpflegestelle_ersatzteil_verbrauch v WHERE v.CITY_NO = c.CITY_NO and YEAR(v.DATE_WORK) = ?)
+ORDER BY
+	c.IS_ACTIVE desc, c.CITY_NO`, year, year)
+	if queryErr != nil {
+		return nil, queryErr
+	}
+	defer rows.Close()
+
+	cityNos := []int{}
+	for rows.Next() {
+		var cityNo int
+		if scanErr := rows.Scan(&cityNo); scanErr != nil {
+			return nil, scanErr
+		}
+		cityNos = append(cityNos, cityNo)
+	}
+	return cityNos, rows.Err()
+}
+
 func GetYearCityResults(cityNo int, year int) []YearCityResult {
 	statement := `SELECT
 	p.LASTNAME,

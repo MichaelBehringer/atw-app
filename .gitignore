@@ -5,3 +5,5 @@ backup/gitRepo/
 
 # Python-Zwischenspeicher
 __pycache__/
+
+specs/

@@ -62,7 +62,17 @@ func main() {
 	router.POST("/updateCity", AuthUser(), updateCity)
 	router.DELETE("/deleteCity", AuthUser(), deleteCity)
 
-	router.GET("/file", file)
+	// Ersatzteile pflegt nur die Atemschutzwerkstatt, externe Feuerwehren haben
+	// keinen Zugriff.
+	werkstatt := AuthRolle(FunktionGeraetewart, FunktionAdmin)
+	router.GET("/ersatzteile", AuthUser(), werkstatt, ersatzteile)
+	router.POST("/ersatzteile/import", AuthUser(), AuthRolle(FunktionAdmin), importErsatzteile)
+	router.GET("/ersatzteilVerbrauch", AuthUser(), werkstatt, ersatzteilVerbrauch)
+	router.PUT("/ersatzteilVerbrauch", AuthUser(), werkstatt, createErsatzteilVerbrauch)
+	router.POST("/ersatzteilVerbrauch", AuthUser(), werkstatt, updateErsatzteilVerbrauch)
+	router.DELETE("/ersatzteilVerbrauch", AuthUser(), werkstatt, deleteErsatzteilVerbrauch)
+
+	router.GET("/file", AuthUser(), AuthRolle(FunktionAdmin), file)
 
 	adresse := Env("ATW_LISTEN_ADDR", ":8080")
 	// Eigene Zeile, weil gin mit GIN_MODE=release beim Start nichts ausgibt.
@@ -299,9 +309,87 @@ func requestedYear(c *gin.Context) int {
 }
 
 func file(c *gin.Context) {
-	numbers := [21]int{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 23, 24, 25}
-	pathZip, fileZip := CreateCityPDFs(numbers[:], requestedYear(c))
+	pathZip, fileZip, fileErr := CreateCityPDFs(requestedYear(c))
+	if fileErr != nil {
+		log.Printf("file: %v", fileErr)
+		c.Status(http.StatusInternalServerError)
+		return
+	}
 	c.Writer.Header().Set("Content-Disposition", "attachment; filename="+fileZip)
 	c.Header("Content-Language", fileZip)
 	c.File(pathZip + fileZip)
+}
+
+// angemeldetePerson liest, was AuthRolle im Kontext abgelegt hat.
+func angemeldetePerson(c *gin.Context) AuthPerson {
+	person, _ := c.MustGet("person").(AuthPerson)
+	return person
+}
+
+// antworteErsatzteil uebersetzt das Ergebnis in eine Antwort. Nur Eingabefehler
+// gehen mit Text an die Oberflaeche, technische Fehler stehen im Log.
+func antworteErsatzteil(c *gin.Context, vorgang string, ergebnis any, vorgangErr error) {
+	var eingabeFehler EingabeFehler
+	switch {
+	case vorgangErr == nil && ergebnis == nil:
+		c.Status(http.StatusOK)
+	case vorgangErr == nil:
+		c.JSON(http.StatusOK, ergebnis)
+	case errors.As(vorgangErr, &eingabeFehler):
+		c.JSON(http.StatusBadRequest, ResponseText{Reason: eingabeFehler.Grund})
+	case errors.Is(vorgangErr, ErrKeinRecht):
+		c.JSON(http.StatusForbidden, ResponseText{Reason: "Das ist der Eintrag eines anderen Gerätewarts."})
+	case errors.Is(vorgangErr, ErrNichtGefunden):
+		c.JSON(http.StatusNotFound, ResponseText{Reason: "Der Eintrag existiert nicht mehr."})
+	default:
+		log.Printf("%s: %v", vorgang, vorgangErr)
+		c.Status(http.StatusInternalServerError)
+	}
+}
+
+func ersatzteile(c *gin.Context) {
+	teile, leseErr := GetErsatzteile()
+	antworteErsatzteil(c, "ersatzteile", teile, leseErr)
+}
+
+func importErsatzteile(c *gin.Context) {
+	// Dieselbe Grenze wie client_max_body_size im nginx.
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 10<<20)
+	datei, _, dateiErr := c.Request.FormFile("datei")
+	if dateiErr != nil {
+		antworteErsatzteil(c, "importErsatzteile", nil, EingabeFehler{Grund: "Die Datei fehlt oder ist größer als 10 MB."})
+		return
+	}
+	defer datei.Close()
+	ergebnis, importErr := ImportErsatzteile(datei, c.Query("vorschau") == "true")
+	antworteErsatzteil(c, "importErsatzteile", ergebnis, importErr)
+}
+
+func ersatzteilVerbrauch(c *gin.Context) {
+	eintraege, leseErr := GetErsatzteilVerbrauch(requestedYear(c))
+	antworteErsatzteil(c, "ersatzteilVerbrauch", eintraege, leseErr)
+}
+
+func createErsatzteilVerbrauch(c *gin.Context) {
+	var neu ErsatzteilVerbrauchNeu
+	if c.BindJSON(&neu) != nil {
+		return
+	}
+	antworteErsatzteil(c, "createErsatzteilVerbrauch", nil, CreateErsatzteilVerbrauch(neu, angemeldetePerson(c)))
+}
+
+func updateErsatzteilVerbrauch(c *gin.Context) {
+	var update ErsatzteilVerbrauchUpdate
+	if c.BindJSON(&update) != nil {
+		return
+	}
+	antworteErsatzteil(c, "updateErsatzteilVerbrauch", nil, UpdateErsatzteilVerbrauch(update, angemeldetePerson(c)))
+}
+
+func deleteErsatzteilVerbrauch(c *gin.Context) {
+	var eintrag ErsatzteilVerbrauchUpdate
+	if c.BindJSON(&eintrag) != nil {
+		return
+	}
+	antworteErsatzteil(c, "deleteErsatzteilVerbrauch", nil, DeleteErsatzteilVerbrauch(eintrag.VerbrauchNo, angemeldetePerson(c)))
 }

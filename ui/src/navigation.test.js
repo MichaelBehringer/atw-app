@@ -12,14 +12,14 @@ describe('navItemsFor', () => {
     expect(paths).toEqual(['/home', '/planner'])
   })
 
-  it('gibt Gerätewarten zusätzlich die Suche', () => {
+  it('gibt Gerätewarten zusätzlich Ersatzteile und Suche', () => {
     const paths = navItemsFor(ATW).map((i) => i.path)
-    expect(paths).toEqual(['/home', '/planner', '/search'])
+    expect(paths).toEqual(['/home', '/planner', '/ersatzteile', '/search'])
   })
 
   it('gibt Admins zusätzlich die Verwaltung', () => {
     const paths = navItemsFor(ADMIN).map((i) => i.path)
-    expect(paths).toEqual(['/home', '/planner', '/search', '/evaluation'])
+    expect(paths).toEqual(['/home', '/planner', '/ersatzteile', '/search', '/evaluation'])
   })
 
   it('beschriftet die Erfassung rollenabhängig', () => {

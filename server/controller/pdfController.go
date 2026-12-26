@@ -13,7 +13,23 @@ import (
 	"github.com/go-pdf/fpdf"
 )
 
-func CreateCityPDFs(cityNos []int, year int) (string, string) {
+// CreateCityPDFs packt die Jahresauswertung: je Feuerwehr eine PDF, bei
+// Ersatzteilverbrauch zusaetzlich eine Excel-Datei. Ein Fehler bricht ab - ein
+// unvollstaendiges ZIP faellt sonst erst beim Abrechnen auf.
+func CreateCityPDFs(year int) (string, string, error) {
+	cityNos, cityErr := GetCityNosFuerAuswertung(year)
+	if cityErr != nil {
+		return "", "", cityErr
+	}
+	verbrauch, verbrauchErr := GetErsatzteilVerbrauch(year)
+	if verbrauchErr != nil {
+		return "", "", verbrauchErr
+	}
+	verbrauchJeCity := map[int][]ErsatzteilVerbrauch{}
+	for _, eintrag := range verbrauch {
+		verbrauchJeCity[eintrag.CityNo] = append(verbrauchJeCity[eintrag.CityNo], eintrag)
+	}
+
 	currentTime := time.Now()
 	timeString := currentTime.Format("20060102_150405")
 	pathZip := "ressources/pdfs/"
@@ -23,21 +39,54 @@ func CreateCityPDFs(cityNos []int, year int) (string, string) {
 	zipData := new(bytes.Buffer)
 	zipWriter := zip.NewWriter(zipData)
 
+	vergeben := map[string]bool{}
 	for _, cityNo := range cityNos {
 		cityName := GetCityname(cityNo)
 		// "Altisheim/Leitheim" wuerde im ZIP einen Ordner aufmachen.
-		filename := strings.ReplaceAll(cityName, "/", " ") + ".pdf"
+		basis := strings.ReplaceAll(cityName, "/", " ")
+		// Eine geloeschte und neu angelegte Feuerwehr kann denselben Namen haben.
+		if vergeben[basis] {
+			basis += " (" + strconv.Itoa(cityNo) + ")"
+		}
+		vergeben[basis] = true
+		filename := basis + ".pdf"
 		pdf := createCityPDF(filename, cityName, cityNo, year)
-		addPDFToZip(zipWriter, filename, pdf)
+		if zipErr := addPDFToZip(zipWriter, filename, pdf); zipErr != nil {
+			return "", "", zipErr
+		}
+		if eintraege := verbrauchJeCity[cityNo]; len(eintraege) > 0 {
+			excel, excelErr := erstelleFeuerwehrExcel(cityName, year, eintraege)
+			if excelErr != nil {
+				return "", "", excelErr
+			}
+			if zipErr := addBytesToZip(zipWriter, basis+" Ersatzteile.xlsx", excel); zipErr != nil {
+				return "", "", zipErr
+			}
+		}
 	}
 
 	pdf := createAGWPDF(year)
-	addPDFToZip(zipWriter, "AGW.pdf", pdf)
+	if zipErr := addPDFToZip(zipWriter, "AGW.pdf", pdf); zipErr != nil {
+		return "", "", zipErr
+	}
 
-	zipWriter.Close()
-	zipDataBytes := zipData.Bytes()
-	saveZipToFile(zipDataBytes, pathZip+fileZip)
-	return pathZip, fileZip
+	if len(verbrauch) > 0 {
+		excel, excelErr := erstelleGesamtExcel(year, verbrauch)
+		if excelErr != nil {
+			return "", "", excelErr
+		}
+		if zipErr := addBytesToZip(zipWriter, "Ersatzteile Gesamt.xlsx", excel); zipErr != nil {
+			return "", "", zipErr
+		}
+	}
+
+	if zipErr := zipWriter.Close(); zipErr != nil {
+		return "", "", zipErr
+	}
+	if saveErr := saveZipToFile(zipData.Bytes(), pathZip+fileZip); saveErr != nil {
+		return "", "", saveErr
+	}
+	return pathZip, fileZip, nil
 }
 
 func createAGWPDF(year int) *fpdf.Fpdf {
@@ -246,6 +295,15 @@ func addPDFToZip(zipWriter *zip.Writer, filename string, pdf *fpdf.Fpdf) error {
 		return err
 	}
 	return nil
+}
+
+func addBytesToZip(zipWriter *zip.Writer, filename string, data []byte) error {
+	fileWriter, createErr := zipWriter.Create(filename)
+	if createErr != nil {
+		return createErr
+	}
+	_, writeErr := fileWriter.Write(data)
+	return writeErr
 }
 
 func saveZipToFile(zipData []byte, filename string) error {

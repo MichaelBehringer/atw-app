@@ -3,6 +3,7 @@ import {
   EllipsisOutlined,
   HomeOutlined,
   SearchOutlined,
+  ToolOutlined,
 } from '@ant-design/icons'
 import { isATW, isAdmin, isExternal } from './helper/helpFunctions'
 
@@ -26,6 +27,13 @@ const NAV_ITEMS = [
     label: (functionNo) => (isExternal(functionNo) ? 'Anliefern' : 'Erfassung'),
     icon: CalendarOutlined,
     visible: () => true,
+  },
+  {
+    // Ersatzteile verbaut nur die Atemschutzwerkstatt.
+    path: '/ersatzteile',
+    label: 'Ersatzteile',
+    icon: ToolOutlined,
+    visible: (functionNo) => isATW(functionNo) || isAdmin(functionNo),
   },
   {
     path: '/search',

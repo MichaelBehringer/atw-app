@@ -55,8 +55,8 @@ export async function doPostRequestAuth(path, param, auth) {
 	return client.post(url+path, param, {headers: {Authorization: 'Bearer ' + auth}})
 }
 
-export async function doGetRequestBlob(path) {
-	return client.get(url+path, { responseType: 'blob' })
+export async function doGetRequestBlob(path, auth) {
+	return client.get(url+path, { responseType: 'blob', headers: {Authorization: 'Bearer ' + auth} })
 }
 
 export async function doGetRequestAuth(path, auth) {

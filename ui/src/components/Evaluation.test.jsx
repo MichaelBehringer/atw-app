@@ -7,7 +7,7 @@ import AppProviders from '../AppProviders'
 const getBlob = vi.fn()
 
 vi.mock('../helper/RequestHelper', () => ({
-  doGetRequestBlob: (path) => getBlob(path),
+  doGetRequestBlob: (path, auth) => getBlob(path, auth),
   doGetRequestAuth: () => Promise.resolve({ data: [] }),
   doPostRequestAuth: () => Promise.resolve({ status: 200, data: {} }),
   doPutRequestAuth: () => Promise.resolve({ status: 200, data: {} }),
@@ -57,7 +57,7 @@ describe('Evaluation', () => {
     // man bekommt.
     await user.click(screen.getByRole('button', { name: 'Jahresauswertung 2024 herunterladen' }))
 
-    expect(getBlob).toHaveBeenCalledWith('file?year=2024')
+    expect(getBlob).toHaveBeenCalledWith('file?year=2024', 't')
   })
 
   it('bietet die Jahre absteigend ab 2020 an', async () => {

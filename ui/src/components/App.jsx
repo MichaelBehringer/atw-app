@@ -7,6 +7,7 @@ import { doGetRequestAuth } from "../helper/RequestHelper";
 const Home = lazy(() => import("./Home"));
 const Planner = lazy(() => import("./Planner"));
 const Search = lazy(() => import("./Search"));
+const Ersatzteile = lazy(() => import("./Ersatzteile"));
 const Evaluation = lazy(() => import("./Evaluation"));
 const UserManagement = lazy(() => import("./UserManagement"));
 const Account = lazy(() => import("./Account"));
@@ -175,6 +176,7 @@ function App(props) {
                 <Routes>
                   <Route path="/home" element={<Home {...routeProps} />} />
                   <Route path="/planner/:editId?" element={<Planner {...routeProps} />} />
+                  <Route path="/ersatzteile" element={<Ersatzteile {...routeProps} />} />
                   <Route path="/evaluation" element={<Evaluation {...routeProps} />} />
                   <Route path="/userManagement" element={<UserManagement {...routeProps} />} />
                   <Route path="/search" element={<Search {...routeProps} />} />

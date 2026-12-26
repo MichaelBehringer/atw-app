@@ -101,6 +101,13 @@ FLUSH PRIVILEGES;
 
 Bewusst nur diese vier Rechte — die Anwendung legt keine Tabellen an.
 
+**4. Tabellen für die Ersatzteile anlegen.** Einmalig, als root - der
+Anwendungsbenutzer darf es nicht. Das Skript legt nur neue Tabellen an:
+
+```bash
+sudo mariadb ffw < server/sql/001_ersatzteile.sql
+```
+
 ### 3. Zertifikate
 
 nginx erwartet `certs/fullchain.pem` und `certs/privkey.pem`. Ohne sie startet
@@ -151,6 +158,22 @@ docker compose up --build -d
 Die Nutzer bekommen beim nächsten Öffnen der App den Hinweis „Neue Version
 verfügbar" und entscheiden selbst, wann sie neu laden. Die `.env` bleibt beim
 Aktualisieren unberührt.
+
+## Ersatzteile
+
+- **Katalog:** Admins laden die Excel unter *Verwaltung → Ersatzteile
+  aktualisieren* hoch. Gelesen werden nur die Spalten A bis F des Blatts
+  `Preise`. Vor dem Übernehmen zeigt eine Vorschau, was sich ändert. Artikel, die
+  in der Datei fehlen, werden ausgeblendet, aber nicht gelöscht.
+- **Preise:** netto je Stück. Es gilt immer der aktuelle Katalogpreis - ein Upload
+  ändert also auch die Beträge früherer Auswertungen.
+- **Erfassung:** Gerätewarte und Admins unter *Ersatzteile*. Gerätewarte ändern
+  nur eigene Einträge.
+- **Auswertung:** im ZIP der Jahresauswertung liegt je Feuerwehr mit Verbrauch
+  eine `<Feuerwehr> Ersatzteile.xlsx`, dazu `Ersatzteile Gesamt.xlsx`.
+
+Der Upload braucht `client_max_body_size` in `conf.d/nginx.conf` **und** im
+Edge-Proxy (`/root/edge/conf.d/30-ffw.conf`).
 
 ## Wartung
 

@@ -4,6 +4,7 @@ import { DeleteOutlined, DownloadOutlined, PlusOutlined, TeamOutlined } from "@a
 import { myToastError, myToastSuccess } from "../helper/ToastHelper";
 import { doDeleteRequestAuth, doGetRequestAuth, doGetRequestBlob, doPostRequestAuth, doPutRequestAuth } from "../helper/RequestHelper";
 import { useNavigate } from "react-router";
+import ErsatzteilImport from "./ErsatzteilImport";
 import useCloseOnBack from "../hooks/useCloseOnBack";
 
 const { Title } = Typography;
@@ -81,7 +82,7 @@ function Evaluation(props) {
   // gut eine Sekunde. Ohne Rückmeldung wirkt der Knopf kaputt.
   function handleFFAuswertung() {
     setDownloading(true);
-    doGetRequestBlob(`file?year=${jahr}`)
+    doGetRequestBlob(`file?year=${jahr}`, props.token)
       .then((response) => {
         const downloadUrl = window.URL.createObjectURL(new Blob([response.data]));
         const link = document.createElement('a');
@@ -109,6 +110,7 @@ function Evaluation(props) {
         <Button size="large" block icon={<TeamOutlined aria-hidden />} onClick={showFFModal}>
           Feuerwehren verwalten
         </Button>
+        <ErsatzteilImport token={props.token} />
       </Space>
 
       <Title level={5}>Auswertungen</Title>
